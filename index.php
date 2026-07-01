@@ -359,6 +359,7 @@ if ($is_logged) {
         SELECT
             p.id,
             p.centro,
+            l.cliente,
             l.cadena,
             p.sensor,
             p.logica,
@@ -436,6 +437,10 @@ if ($is_logged) {
             letter-spacing: 0;
         }
 
+        body.app-logged {
+            overflow: hidden;
+        }
+
         .login-shell {
             min-height: 100vh;
             display: flex;
@@ -497,6 +502,10 @@ if ($is_logged) {
         .main-container {
             padding-top: 24px;
             padding-bottom: 24px;
+            height: calc(100vh - 77px);
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
         }
 
         .header-row,
@@ -530,6 +539,9 @@ if ($is_logged) {
         .app-header {
             background: #fff;
             border-bottom: 1px solid var(--app-line);
+            position: sticky;
+            top: 0;
+            z-index: 20;
         }
 
         .app-title {
@@ -569,6 +581,19 @@ if ($is_logged) {
             margin-top: 8px;
         }
 
+        .metric-current {
+            color: #067647;
+        }
+
+        .metric-total {
+            color: var(--app-red);
+        }
+
+        .metric-separator {
+            color: #98a2b3;
+            padding: 0 2px;
+        }
+
         .toolbar,
         .table-wrap {
             background: #fff;
@@ -576,18 +601,105 @@ if ($is_logged) {
             border-radius: 8px;
         }
 
+        .main-container > .row,
         .toolbar {
-            padding: 16px;
+            flex: 0 0 auto;
+        }
+
+        .toolbar {
+            padding: 18px 20px;
+        }
+
+        .table-wrap {
+            flex: 1 1 auto;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .table-wrap > .table-responsive {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow: auto;
+        }
+
+        .table-wrap > .empty-state {
+            flex: 0 0 auto;
         }
 
         .filter-row {
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
             align-items: flex-end;
+            gap: 22px;
         }
 
         .filter-row > [class*="col-"] {
             margin-bottom: 10px;
+        }
+
+        .filter-search {
+            flex: 1 1 auto;
+            min-width: 260px;
+        }
+
+        .search-save-wrap {
+            position: relative;
+        }
+
+        .search-save-wrap .form-control {
+            padding-right: 42px;
+        }
+
+        .save-search-btn {
+            position: absolute;
+            top: 50%;
+            right: 6px;
+            width: 28px;
+            height: 28px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: transparent;
+            color: #475467;
+            line-height: 28px;
+            transform: translateY(-50%);
+        }
+
+        .save-search-btn:hover,
+        .save-search-btn:focus {
+            background: #eef3f9;
+            color: var(--app-blue);
+            outline: none;
+        }
+
+        .filter-select {
+            flex: 0 0 auto;
+        }
+
+        .filter-inline-control {
+            display: flex;
+            align-items: stretch;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .filter-inline-control .form-label {
+            margin: 0;
+            white-space: nowrap;
+        }
+
+        .filter-actions {
+            display: flex;
+            gap: 8px;
+            flex: 0 0 auto;
+        }
+
+        .filter-actions .btn {
+            height: 34px;
+            min-width: 120px;
+            white-space: nowrap;
         }
 
         .form-control,
@@ -595,6 +707,14 @@ if ($is_logged) {
         .btn {
             border-radius: 6px;
             font-size: 14px;
+        }
+
+        .form-control,
+        .form-select {
+            height: 34px;
+            background: #fff;
+            border: 1px solid #cfd8e5;
+            box-shadow: none;
         }
 
         .btn-primary {
@@ -633,6 +753,9 @@ if ($is_logged) {
             font-size: 12px;
             text-transform: uppercase;
             white-space: nowrap;
+            position: sticky;
+            top: 0;
+            z-index: 3;
         }
 
         .table td {
@@ -1013,6 +1136,16 @@ if ($is_logged) {
                 display: none !important;
             }
 
+            .filter-row {
+                flex-wrap: wrap;
+            }
+
+            .filter-search,
+            .filter-select,
+            .filter-actions {
+                flex: 1 1 100%;
+            }
+
             .modal-dialog {
                 max-height: calc(100vh - 20px);
                 margin: 10px;
@@ -1038,7 +1171,7 @@ if ($is_logged) {
         }
     </style>
 </head>
-<body>
+<body class="<?php echo $is_logged ? "app-logged" : ""; ?>">
 <?php if (!$is_logged) { ?>
     <main class="login-shell">
         <section class="login-panel" aria-labelledby="login-title">
@@ -1090,40 +1223,44 @@ if ($is_logged) {
             <div class="col-xs-12 col-sm-6 col-lg-3 metric-col">
                 <div class="metric-card">
                     <div class="metric-label">Senales detectadas</div>
-                    <div class="metric-value"><?php echo h($total); ?></div>
+                    <div class="metric-value" id="metricSignals"><?php echo h($total); ?></div>
                     <div class="subtle">Activas y con centro activo</div>
                 </div>
             </div>
             <div class="col-xs-12 col-sm-6 col-lg-3 metric-col">
                 <div class="metric-card">
                     <div class="metric-label">Centros afectados</div>
-                    <div class="metric-value"><?php echo h(count($centros)); ?></div>
+                    <div class="metric-value" id="metricCenters"><?php echo h(count($centros)); ?></div>
                     <div class="subtle">Agrupado por codigo de centro</div>
                 </div>
             </div>
             <div class="col-xs-12 col-sm-6 col-lg-3 metric-col">
                 <div class="metric-card">
                     <div class="metric-label">Con incidencia</div>
-                    <div class="metric-value"><?php echo h($incidencias); ?></div>
+                    <div class="metric-value" id="metricIncidents"><?php echo h($incidencias); ?></div>
                     <div class="subtle">Registros con NINC informado</div>
                 </div>
             </div>
             <div class="col-xs-12 col-sm-6 col-lg-3 metric-col">
                 <div class="metric-card">
                     <div class="metric-label">Maximo activado</div>
-                    <div class="metric-value"><?php echo h($max_dias); ?> d</div>
+                    <div class="metric-value" id="metricMaxDays"><?php echo h($max_dias); ?> d</div>
                     <div class="subtle">Mayor antiguedad detectada</div>
                 </div>
             </div>
         </div>
 
         <section class="toolbar mb-3" aria-label="Filtros">
-            <div class="row filter-row">
-                <div class="col-xs-12 col-md-7 col-lg-8">
+            <div class="filter-row">
+                <div class="filter-search">
                     <label for="tableSearch" class="form-label">Buscar</label>
-                    <input type="search" class="form-control" id="tableSearch" placeholder="Centro, cadena, sensor, descripcion o incidencia">
+                    <div class="search-save-wrap">
+                        <input type="search" class="form-control" id="tableSearch" list="savedSearches" placeholder="Cliente, centro, cadena, sensor, descripcion, incidencia o !texto">
+                        <button type="button" id="saveSearch" class="save-search-btn d-none" title="Guardar busqueda">&#128190;</button>
+                    </div>
+                    <datalist id="savedSearches"></datalist>
                 </div>
-                <div class="col-xs-12 col-md-3 col-lg-2">
+                <div class="filter-select filter-inline-control">
                     <label for="ageFilter" class="form-label">Antiguedad</label>
                     <select id="ageFilter" class="form-select">
                         <option value="0">Todas</option>
@@ -1132,8 +1269,17 @@ if ($is_logged) {
                         <option value="14">14+ dias</option>
                     </select>
                 </div>
-                <div class="col-xs-12 col-md-2 col-lg-2">
+                <div class="filter-select filter-inline-control">
+                    <label for="sortMode" class="form-label">Orden</label>
+                    <select id="sortMode" class="form-select">
+                        <option value="center_sensor">Centro / sensor</option>
+                        <option value="client_center_sensor">Cliente / centro / sensor</option>
+                        <option value="time_active">Tiempo activado</option>
+                    </select>
+                </div>
+                <div class="filter-actions">
                     <button type="button" id="clearFilters" class="btn btn-outline-secondary">Limpiar</button>
+                    <button type="button" id="exportGrid" class="btn btn-primary">Exportar Excel</button>
                 </div>
             </div>
         </section>
@@ -1145,6 +1291,7 @@ if ($is_logged) {
                     <tr>
                         <th>ID</th>
                         <th>Centro</th>
+                        <th>Cliente</th>
                         <th>Cadena</th>
                         <th>Sensor</th>
                         <th>Logica</th>
@@ -1157,11 +1304,16 @@ if ($is_logged) {
                     </thead>
                     <tbody>
                     <?php foreach ($plcs as $plc) { ?>
-                        <tr data-days="<?php echo h($plc["dias_activado"]); ?>">
+                        <tr data-days="<?php echo h($plc["dias_activado"]); ?>"
+                            data-center="<?php echo h($plc["centro"]); ?>"
+                            data-client="<?php echo h($plc["cliente"]); ?>"
+                            data-sensor="<?php echo h($plc["sensor"]); ?>"
+                            data-has-incident="<?php echo intval($plc["ninc"]) > 0 ? "1" : "0"; ?>">
                             <td><?php echo h($plc["id"]); ?></td>
                             <td class="center-cell"
                                 data-center-code="<?php echo h($plc["centro"]); ?>"
                                 title="Doble click para ver local"><?php echo h($plc["centro"]); ?></td>
+                            <td><?php echo h($plc["cliente"]); ?></td>
                             <td><?php echo h($plc["cadena"]); ?></td>
                             <td class="sensor-cell"
                                 data-sensor-id="<?php echo h($plc["id"]); ?>"
@@ -1237,6 +1389,27 @@ if ($is_logged) {
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="deleteSearchModal" tabindex="-1" role="dialog" aria-labelledby="deleteSearchModalTitle">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+                    <h4 class="modal-title" id="deleteSearchModalTitle">Borrar busqueda guardada</h4>
+                </div>
+                <div class="modal-body">
+                    <p class="subtle">Se eliminara este criterio guardado:</p>
+                    <div class="local-field">
+                        <div class="local-field-value" id="deleteSearchText">-</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancelar</button>
+                    <button type="button" id="confirmDeleteSearch" class="btn btn-primary">Borrar</button>
                 </div>
             </div>
         </div>
@@ -1456,9 +1629,478 @@ if ($is_logged) {
         var $historyChart = $("#historyChart");
         var $historyChartTooltip = $("#historyChartTooltip");
         var currentHistoryData = null;
+        var totalMetrics = calculateTableMetrics($rows);
+        var savedSearchesKey = "plcsAuditorSavedSearches";
+        var filterStateKey = "plcsAuditorFilterState";
+        var pendingDeleteSearch = "";
 
         function escapeHtml(value) {
             return $("<div>").text(value === null || typeof value === "undefined" ? "" : value).html();
+        }
+
+        function calculateTableMetrics($items) {
+            var centers = {};
+            var signals = 0;
+            var incidents = 0;
+            var maxDays = 0;
+
+            $items.each(function () {
+                var $row = $(this);
+                var center = String($row.data("center") || "");
+                var days = parseInt($row.data("days"), 10) || 0;
+
+                signals++;
+
+                if (center) {
+                    centers[center] = true;
+                }
+
+                if (parseInt($row.data("has-incident"), 10) === 1) {
+                    incidents++;
+                }
+
+                if (days > maxDays) {
+                    maxDays = days;
+                }
+            });
+
+            return {
+                signals: signals,
+                centers: Object.keys(centers).length,
+                incidents: incidents,
+                maxDays: maxDays
+            };
+        }
+
+        function metricHtml(current, total, suffix) {
+            var unit = suffix || "";
+
+            return "<span class=\"metric-current\">" + escapeHtml(current) + unit + "</span>"
+                + "<span class=\"metric-separator\">/</span>"
+                + "<span class=\"metric-total\">" + escapeHtml(total) + unit + "</span>";
+        }
+
+        function metricSingleHtml(value, suffix) {
+            return "<span class=\"metric-current\">" + escapeHtml(value) + (suffix || "") + "</span>";
+        }
+
+        function updateDashboardMetrics(currentMetrics, isFiltered) {
+            if (!isFiltered) {
+                $("#metricSignals").html(metricSingleHtml(totalMetrics.signals));
+                $("#metricCenters").html(metricSingleHtml(totalMetrics.centers));
+                $("#metricIncidents").html(metricSingleHtml(totalMetrics.incidents));
+                $("#metricMaxDays").html(metricSingleHtml(totalMetrics.maxDays, " d"));
+                return;
+            }
+
+            $("#metricSignals").html(metricHtml(currentMetrics.signals, totalMetrics.signals));
+            $("#metricCenters").html(metricHtml(currentMetrics.centers, totalMetrics.centers));
+            $("#metricIncidents").html(metricHtml(currentMetrics.incidents, totalMetrics.incidents));
+            $("#metricMaxDays").html(metricHtml(currentMetrics.maxDays, totalMetrics.maxDays, " d"));
+        }
+
+        function getSavedSearches() {
+            try {
+                var searches = JSON.parse(localStorage.getItem(savedSearchesKey) || "[]");
+                return $.isArray(searches) ? searches : [];
+            } catch (error) {
+                return [];
+            }
+        }
+
+        function renderSavedSearches() {
+            var $list = $("#savedSearches");
+
+            $list.empty();
+            $.each(getSavedSearches(), function (_, search) {
+                $("<option>").attr("value", search).appendTo($list);
+            });
+        }
+
+        function searchIsSaved(search) {
+            var normalized = $.trim(search).toLowerCase();
+            var exists = false;
+
+            $.each(getSavedSearches(), function (_, item) {
+                if (item.toLowerCase() === normalized) {
+                    exists = true;
+                    return false;
+                }
+            });
+
+            return exists;
+        }
+
+        function updateSearchButton() {
+            var search = $.trim($("#tableSearch").val());
+            var $button = $("#saveSearch");
+
+            if (!search) {
+                $button.addClass("d-none");
+                return;
+            }
+
+            if (searchIsSaved(search)) {
+                $button.removeClass("d-none")
+                    .attr("title", "Borrar busqueda guardada")
+                    .text("🗑");
+                return;
+            }
+
+            $button.removeClass("d-none")
+                .attr("title", "Guardar busqueda")
+                .text("💾");
+        }
+
+        function saveCurrentSearch() {
+            var search = $.trim($("#tableSearch").val());
+            var searches;
+
+            if (!search) {
+                return;
+            }
+
+            searches = $.grep(getSavedSearches(), function (item) {
+                return item.toLowerCase() !== search.toLowerCase();
+            });
+            searches.unshift(search);
+            searches = searches.slice(0, 20);
+            localStorage.setItem(savedSearchesKey, JSON.stringify(searches));
+            renderSavedSearches();
+            updateSearchButton();
+        }
+
+        function getFilterState() {
+            try {
+                var state = JSON.parse(localStorage.getItem(filterStateKey) || "{}");
+                return state && typeof state === "object" ? state : {};
+            } catch (error) {
+                return {};
+            }
+        }
+
+        function saveFilterState() {
+            localStorage.setItem(filterStateKey, JSON.stringify({
+                search: $("#tableSearch").val(),
+                age: $("#ageFilter").val(),
+                sort: $("#sortMode").val()
+            }));
+        }
+
+        function restoreFilterState() {
+            var state = getFilterState();
+
+            if (typeof state.search !== "undefined") {
+                $("#tableSearch").val(state.search);
+            }
+
+            if (state.age && $("#ageFilter option[value=\"" + state.age + "\"]").length) {
+                $("#ageFilter").val(state.age);
+            }
+
+            if (state.sort && $("#sortMode option[value=\"" + state.sort + "\"]").length) {
+                $("#sortMode").val(state.sort);
+            }
+        }
+
+        function deleteCurrentSearch() {
+            var search = $.trim($("#tableSearch").val());
+
+            if (!search || !searchIsSaved(search)) {
+                return;
+            }
+
+            pendingDeleteSearch = search;
+            $("#deleteSearchText").text(search);
+            $("#deleteSearchModal").modal("show");
+        }
+
+        function confirmDeleteSearch() {
+            var searches;
+
+            if (!pendingDeleteSearch) {
+                return;
+            }
+
+            searches = $.grep(getSavedSearches(), function (item) {
+                return item.toLowerCase() !== pendingDeleteSearch.toLowerCase();
+            });
+            localStorage.setItem(savedSearchesKey, JSON.stringify(searches));
+            pendingDeleteSearch = "";
+            $("#deleteSearchModal").modal("hide");
+            renderSavedSearches();
+            updateSearchButton();
+        }
+
+        function toggleCurrentSearch() {
+            if (searchIsSaved($("#tableSearch").val())) {
+                deleteCurrentSearch();
+                return;
+            }
+
+            saveCurrentSearch();
+        }
+
+        function compareText(a, b) {
+            return String(a || "").localeCompare(String(b || ""), "es", {
+                numeric: true,
+                sensitivity: "base"
+            });
+        }
+
+        function sortRows() {
+            var mode = $("#sortMode").val();
+            var $tbody = $("#plcTable tbody");
+            var rows = $rows.get();
+
+            rows.sort(function (rowA, rowB) {
+                var $a = $(rowA);
+                var $b = $(rowB);
+
+                if (mode === "client_center_sensor") {
+                    return compareText($a.data("client"), $b.data("client"))
+                        || compareText($a.data("center"), $b.data("center"))
+                        || compareText($a.data("sensor"), $b.data("sensor"));
+                }
+
+                if (mode === "time_active") {
+                    return (parseInt($b.data("days"), 10) || 0) - (parseInt($a.data("days"), 10) || 0)
+                        || compareText($a.data("center"), $b.data("center"))
+                        || compareText($a.data("sensor"), $b.data("sensor"));
+                }
+
+                return compareText($a.data("center"), $b.data("center"))
+                    || compareText($a.data("sensor"), $b.data("sensor"));
+            });
+
+            $tbody.append(rows);
+        }
+
+        function xmlValue(value) {
+            return $.trim(value).replace(/\s+/g, " ")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&apos;");
+        }
+
+        function excelColumnName(index) {
+            var name = "";
+            var number = index + 1;
+
+            while (number > 0) {
+                var remainder = (number - 1) % 26;
+                name = String.fromCharCode(65 + remainder) + name;
+                number = Math.floor((number - 1) / 26);
+            }
+
+            return name;
+        }
+
+        function crc32(bytes) {
+            var table = crc32.table;
+            var crc = -1;
+
+            if (!table) {
+                table = [];
+                for (var i = 0; i < 256; i++) {
+                    var c = i;
+                    for (var j = 0; j < 8; j++) {
+                        c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+                    }
+                    table[i] = c >>> 0;
+                }
+                crc32.table = table;
+            }
+
+            for (var k = 0; k < bytes.length; k++) {
+                crc = (crc >>> 8) ^ table[(crc ^ bytes[k]) & 0xff];
+            }
+
+            return (crc ^ -1) >>> 0;
+        }
+
+        function pushUint16(parts, value) {
+            parts.push(value & 0xff, (value >>> 8) & 0xff);
+        }
+
+        function pushUint32(parts, value) {
+            parts.push(value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff);
+        }
+
+        function createZip(files) {
+            var encoder = new TextEncoder();
+            var fileParts = [];
+            var centralParts = [];
+            var offset = 0;
+
+            $.each(files, function (_, file) {
+                var nameBytes = encoder.encode(file.name);
+                var dataBytes = encoder.encode(file.content);
+                var crc = crc32(dataBytes);
+                var local = [];
+
+                pushUint32(local, 0x04034b50);
+                pushUint16(local, 20);
+                pushUint16(local, 0);
+                pushUint16(local, 0);
+                pushUint16(local, 0);
+                pushUint16(local, 0);
+                pushUint32(local, crc);
+                pushUint32(local, dataBytes.length);
+                pushUint32(local, dataBytes.length);
+                pushUint16(local, nameBytes.length);
+                pushUint16(local, 0);
+
+                fileParts.push(new Uint8Array(local), nameBytes, dataBytes);
+
+                var central = [];
+                pushUint32(central, 0x02014b50);
+                pushUint16(central, 20);
+                pushUint16(central, 20);
+                pushUint16(central, 0);
+                pushUint16(central, 0);
+                pushUint16(central, 0);
+                pushUint16(central, 0);
+                pushUint32(central, crc);
+                pushUint32(central, dataBytes.length);
+                pushUint32(central, dataBytes.length);
+                pushUint16(central, nameBytes.length);
+                pushUint16(central, 0);
+                pushUint16(central, 0);
+                pushUint16(central, 0);
+                pushUint16(central, 0);
+                pushUint32(central, 0);
+                pushUint32(central, offset);
+
+                centralParts.push(new Uint8Array(central), nameBytes);
+                offset += local.length + nameBytes.length + dataBytes.length;
+            });
+
+            var centralSize = 0;
+            $.each(centralParts, function (_, part) {
+                centralSize += part.length;
+            });
+
+            var end = [];
+            pushUint32(end, 0x06054b50);
+            pushUint16(end, 0);
+            pushUint16(end, 0);
+            pushUint16(end, files.length);
+            pushUint16(end, files.length);
+            pushUint32(end, centralSize);
+            pushUint32(end, offset);
+            pushUint16(end, 0);
+
+            return new Blob(fileParts.concat(centralParts, [new Uint8Array(end)]), {
+                type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            });
+        }
+
+        function createWorkbookBlob(rows) {
+            var sheetRows = [];
+
+            $.each(rows, function (rowIndex, row) {
+                var cells = [];
+                $.each(row, function (cellIndex, value) {
+                    var cellRef = excelColumnName(cellIndex) + (rowIndex + 1);
+                    var style = rowIndex === 0 ? " s=\"1\"" : "";
+                    cells.push("<c r=\"" + cellRef + "\" t=\"inlineStr\"" + style + "><is><t>" + xmlValue(value) + "</t></is></c>");
+                });
+                sheetRows.push("<row r=\"" + (rowIndex + 1) + "\">" + cells.join("") + "</row>");
+            });
+
+            var xmlDeclaration = "<" + "?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
+            var hiddenColumns = "<cols>"
+                + "<col min=\"1\" max=\"1\" width=\"10\" hidden=\"1\" customWidth=\"1\"/>"
+                + "<col min=\"3\" max=\"3\" width=\"14\" hidden=\"1\" customWidth=\"1\"/>"
+                + "</cols>";
+            var worksheet = xmlDeclaration
+                + "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                + hiddenColumns
+                + "<sheetData>" + sheetRows.join("") + "</sheetData></worksheet>";
+
+            return createZip([
+                {
+                    name: "[Content_Types].xml",
+                    content: xmlDeclaration
+                        + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                        + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                        + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                        + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+                        + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+                        + "<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>"
+                        + "</Types>"
+                },
+                {
+                    name: "_rels/.rels",
+                    content: xmlDeclaration
+                        + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                        + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+                        + "</Relationships>"
+                },
+                {
+                    name: "xl/workbook.xml",
+                    content: xmlDeclaration
+                        + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                        + "<sheets><sheet name=\"PLCs\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
+                },
+                {
+                    name: "xl/_rels/workbook.xml.rels",
+                    content: xmlDeclaration
+                        + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                        + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                        + "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
+                        + "</Relationships>"
+                },
+                {
+                    name: "xl/styles.xml",
+                    content: xmlDeclaration
+                        + "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                        + "<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Arial\"/></font><font><b/><sz val=\"11\"/><name val=\"Arial\"/></font></fonts>"
+                        + "<fills count=\"1\"><fill><patternFill patternType=\"none\"/></fill></fills>"
+                        + "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                        + "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+                        + "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/></cellXfs>"
+                        + "</styleSheet>"
+                },
+                {
+                    name: "xl/worksheets/sheet1.xml",
+                    content: worksheet
+                }
+            ]);
+        }
+
+        function exportVisibleGrid() {
+            var rows = [];
+
+            rows.push($("#plcTable thead th").map(function (index) {
+                var text = $(this).text();
+
+                if (index === 2) {
+                    return "Sociedad";
+                }
+
+                return text;
+            }).get());
+
+            $("#plcTable tbody tr:visible").each(function () {
+                rows.push($(this).children("td").map(function () {
+                    return $(this).text();
+                }).get());
+            });
+
+            var blob = createWorkbookBlob(rows);
+            var link = document.createElement("a");
+            var today = new Date().toISOString().slice(0, 10);
+
+            link.href = URL.createObjectURL(blob);
+            link.download = "plcs_auditor_" + today + ".xlsx";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
         }
 
         function parseDateTime(value) {
@@ -1889,17 +2531,49 @@ if ($is_logged) {
         });
 
         function applyFilters() {
-            var search = $("#tableSearch").val().toLowerCase();
+            var searchTerms = $("#tableSearch").val().toLowerCase().split(/\s+/);
             var minDays = parseInt($("#ageFilter").val(), 10);
             var visible = 0;
+            var positiveTerms = [];
+            var negativeTerms = [];
+
+            $.each(searchTerms, function (_, term) {
+                if (!term) {
+                    return;
+                }
+
+                if (term.charAt(0) === "!" && term.length > 1) {
+                    negativeTerms.push(term.substr(1));
+                    return;
+                }
+
+                positiveTerms.push(term);
+            });
+            var isFiltered = positiveTerms.length > 0 || negativeTerms.length > 0 || !!minDays;
 
             $rows.each(function () {
                 var $row = $(this);
                 var rowText = $row.text().toLowerCase();
                 var days = parseInt($row.data("days"), 10) || 0;
-                var matchesText = !search || rowText.indexOf(search) !== -1;
+                var matchesPositive = true;
+                var matchesNegative = true;
+
+                $.each(positiveTerms, function (_, term) {
+                    if (rowText.indexOf(term) === -1) {
+                        matchesPositive = false;
+                        return false;
+                    }
+                });
+
+                $.each(negativeTerms, function (_, term) {
+                    if (rowText.indexOf(term) !== -1) {
+                        matchesNegative = false;
+                        return false;
+                    }
+                });
+
                 var matchesAge = !minDays || days >= minDays;
-                var show = matchesText && matchesAge;
+                var show = matchesPositive && matchesNegative && matchesAge;
 
                 $row.toggle(show);
                 if (show) {
@@ -1908,15 +2582,47 @@ if ($is_logged) {
             });
 
             $emptyState.toggleClass("d-none", visible > 0);
+            updateDashboardMetrics(calculateTableMetrics($rows.filter(":visible")), isFiltered);
         }
 
-        $("#tableSearch").on("input", applyFilters);
-        $("#ageFilter").on("change", applyFilters);
+        $("#tableSearch").on("input", function () {
+            saveFilterState();
+            applyFilters();
+            updateSearchButton();
+        });
+        $("#tableSearch").on("dblclick", function () {
+            renderSavedSearches();
+            updateSearchButton();
+            $(this).focus();
+        });
+        $("#saveSearch").on("click", toggleCurrentSearch);
+        $("#confirmDeleteSearch").on("click", confirmDeleteSearch);
+        $("#deleteSearchModal").on("hidden.bs.modal", function () {
+            pendingDeleteSearch = "";
+        });
+        $("#ageFilter").on("change", function () {
+            saveFilterState();
+            applyFilters();
+        });
+        $("#sortMode").on("change", function () {
+            sortRows();
+            saveFilterState();
+        });
         $("#clearFilters").on("click", function () {
             $("#tableSearch").val("");
             $("#ageFilter").val("0");
+            $("#sortMode").val("center_sensor");
+            sortRows();
+            saveFilterState();
             applyFilters();
+            updateSearchButton();
         });
+        $("#exportGrid").on("click", exportVisibleGrid);
+        renderSavedSearches();
+        restoreFilterState();
+        updateSearchButton();
+        sortRows();
+        applyFilters();
 
         function resetHistoryModal() {
             $historyLoading.removeClass("d-none");
