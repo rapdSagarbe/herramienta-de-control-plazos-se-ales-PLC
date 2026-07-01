@@ -351,62 +351,137 @@ $total = 0;
 $max_dias = 0;
 $centros = array();
 $incidencias = 0;
+$activadas = 0;
+$centros_disponibles = array();
+$view = (isset($_GET["view"]) && $_GET["view"] === "entradas") ? "entradas" : "activadas";
+$centro_param = isset($_GET["centro"]) ? $_GET["centro"] : array();
+$centros_filtro = array();
+if (is_array($centro_param)) {
+    foreach ($centro_param as $centro_item) {
+        $centro_item = trim($centro_item);
+        if ($centro_item !== "" && !in_array($centro_item, $centros_filtro)) {
+            $centros_filtro[] = $centro_item;
+        }
+    }
+} else {
+    $centro_param = trim($centro_param);
+    if ($centro_param !== "") {
+        $centros_filtro[] = $centro_param;
+    }
+}
+$centro_filtro = implode(", ", $centros_filtro);
+$has_center_filter = count($centros_filtro) > 0;
+$page_title = $view === "entradas" ? "Entradas PLC por centro" : "Auditor PLCs";
+$page_subtitle = $view === "entradas" ? "Todas las entradas PLC de los centros seleccionados" : "Senales activas fuera de logica desde hace mas de 48 horas";
 
 if ($is_logged) {
     require_once __DIR__ . "/../../Connections/sagarbe.php";
 
-    $sql = "
-        SELECT
-            p.id,
-            p.centro,
-            l.cliente,
-            l.cadena,
-            p.sensor,
-            p.logica,
-            p.estado,
-            p.descripcion,
-            p.activo,
-            p.ninc,
-            p.modificacion,
-            TIMESTAMPDIFF(DAY, p.modificacion, NOW()) AS dias_activado,
-            MOD(TIMESTAMPDIFF(HOUR, p.modificacion, NOW()), 24) AS horas_activado,
-            MOD(TIMESTAMPDIFF(MINUTE, p.modificacion, NOW()), 60) AS minutos_activado,
-            CONCAT(
-                TIMESTAMPDIFF(DAY, p.modificacion, NOW()), ' dias, ',
-                MOD(TIMESTAMPDIFF(HOUR, p.modificacion, NOW()), 24), ' horas, ',
-                MOD(TIMESTAMPDIFF(MINUTE, p.modificacion, NOW()), 60), ' minutos'
-            ) AS tiempo_activado
-        FROM plc p
-        INNER JOIN plc_centros c ON c.centro = p.centro
-        INNER JOIN locales l ON l.codigo = p.centro
-        WHERE p.activo = 1
-          AND c.activo = 1
-          AND (
-                (p.logica = 0 AND p.estado = 1)
-                OR
-                (p.logica = 1 AND p.estado = 0)
-              )
-          AND p.modificacion < DATE_SUB(NOW(), INTERVAL 2 DAY)
-        ORDER BY p.centro ASC, p.sensor ASC
-    ";
+    if ($view === "entradas") {
+        $centers_sql = "
+            SELECT DISTINCT p.centro, l.cliente, l.cadena
+            FROM plc p
+            INNER JOIN plc_centros c ON c.centro = p.centro
+            INNER JOIN locales l ON l.codigo = p.centro
+            ORDER BY p.centro ASC
+        ";
+        $centers_result = mysql_query($centers_sql, $sagarbe);
 
-    $result = mysql_query($sql, $sagarbe);
-
-    if ($result) {
-        while ($row = mysql_fetch_assoc($result)) {
-            $plcs[] = $row;
-            $centros[$row["centro"]] = true;
-            if (intval($row["ninc"]) > 0) {
-                $incidencias++;
+        if ($centers_result) {
+            while ($center_row = mysql_fetch_assoc($centers_result)) {
+                $centros_disponibles[] = $center_row;
             }
-            if (intval($row["dias_activado"]) > $max_dias) {
-                $max_dias = intval($row["dias_activado"]);
-            }
+            mysql_free_result($centers_result);
         }
-        $total = count($plcs);
-        mysql_free_result($result);
-    } else {
-        $query_error = mysql_error();
+    }
+
+    if ($view === "activadas" || $has_center_filter) {
+        $where_extra = "";
+
+        if ($view === "entradas") {
+            $centros_sql = array();
+            foreach ($centros_filtro as $centro_item) {
+                $centros_sql[] = "'" . mysql_real_escape_string($centro_item, $sagarbe) . "'";
+            }
+            $where_extra = "WHERE p.centro IN (" . implode(", ", $centros_sql) . ")";
+        } else {
+            $where_extra = "
+                WHERE p.activo = 1
+                  AND c.activo = 1
+                  AND (
+                        (p.logica = 0 AND p.estado = 1)
+                        OR
+                        (p.logica = 1 AND p.estado = 0)
+                      )
+                  AND p.modificacion < DATE_SUB(NOW(), INTERVAL 2 DAY)
+            ";
+        }
+
+        $sql = "
+            SELECT
+                p.id,
+                p.centro,
+                l.cliente,
+                l.cadena,
+                p.sensor,
+                p.logica,
+                p.estado,
+                p.descripcion,
+                p.activo,
+                p.ninc,
+                p.modificacion,
+                CASE
+                    WHEN (p.logica = 0 AND p.estado = 1) OR (p.logica = 1 AND p.estado = 0) THEN 1
+                    ELSE 0
+                END AS esta_activado,
+                CASE
+                    WHEN ((p.logica = 0 AND p.estado = 1) OR (p.logica = 1 AND p.estado = 0)) AND p.modificacion IS NOT NULL THEN TIMESTAMPDIFF(DAY, p.modificacion, NOW())
+                    ELSE 0
+                END AS dias_activado,
+                CASE
+                    WHEN ((p.logica = 0 AND p.estado = 1) OR (p.logica = 1 AND p.estado = 0)) AND p.modificacion IS NOT NULL THEN MOD(TIMESTAMPDIFF(HOUR, p.modificacion, NOW()), 24)
+                    ELSE 0
+                END AS horas_activado,
+                CASE
+                    WHEN ((p.logica = 0 AND p.estado = 1) OR (p.logica = 1 AND p.estado = 0)) AND p.modificacion IS NOT NULL THEN MOD(TIMESTAMPDIFF(MINUTE, p.modificacion, NOW()), 60)
+                    ELSE 0
+                END AS minutos_activado,
+                CASE
+                    WHEN ((p.logica = 0 AND p.estado = 1) OR (p.logica = 1 AND p.estado = 0)) AND p.modificacion IS NOT NULL THEN CONCAT(
+                        TIMESTAMPDIFF(DAY, p.modificacion, NOW()), ' dias, ',
+                        MOD(TIMESTAMPDIFF(HOUR, p.modificacion, NOW()), 24), ' horas, ',
+                        MOD(TIMESTAMPDIFF(MINUTE, p.modificacion, NOW()), 60), ' minutos'
+                    )
+                    ELSE 'Sin activar'
+                END AS tiempo_activado
+            FROM plc p
+            INNER JOIN plc_centros c ON c.centro = p.centro
+            INNER JOIN locales l ON l.codigo = p.centro
+            $where_extra
+            ORDER BY p.centro ASC, p.sensor ASC
+        ";
+
+        $result = mysql_query($sql, $sagarbe);
+
+        if ($result) {
+            while ($row = mysql_fetch_assoc($result)) {
+                $plcs[] = $row;
+                $centros[$row["centro"]] = true;
+                if (intval($row["ninc"]) > 0) {
+                    $incidencias++;
+                }
+                if (intval($row["esta_activado"]) === 1) {
+                    $activadas++;
+                }
+                if (intval($row["dias_activado"]) > $max_dias) {
+                    $max_dias = intval($row["dias_activado"]);
+                }
+            }
+            $total = count($plcs);
+            mysql_free_result($result);
+        } else {
+            $query_error = mysql_error();
+        }
     }
 }
 ?>
@@ -523,6 +598,19 @@ if ($is_logged) {
             gap: 8px;
         }
 
+        .nav-tabs-lite {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .nav-tabs-lite .btn.active {
+            color: #fff;
+            background: var(--app-blue);
+            border-color: var(--app-blue);
+        }
+
         .brand-mark {
             width: 44px;
             height: 44px;
@@ -635,6 +723,12 @@ if ($is_logged) {
             gap: 22px;
         }
 
+        .center-filter-row {
+            padding-bottom: 16px;
+            margin-bottom: 16px;
+            border-bottom: 1px solid var(--app-line);
+        }
+
         .filter-row > [class*="col-"] {
             margin-bottom: 10px;
         }
@@ -650,6 +744,93 @@ if ($is_logged) {
 
         .search-save-wrap .form-control {
             padding-right: 42px;
+        }
+
+        .multi-select {
+            position: relative;
+        }
+
+        .multi-select-toggle {
+            position: relative;
+            width: 100%;
+            height: 34px;
+            padding: 6px 34px 6px 12px;
+            overflow: hidden;
+            color: var(--app-ink);
+            text-align: left;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            background: #fff;
+            border: 1px solid #cfd8e5;
+            border-radius: 6px;
+        }
+
+        .multi-select-toggle:after {
+            position: absolute;
+            right: 12px;
+            content: "v";
+            color: var(--app-muted);
+            font-size: 11px;
+        }
+
+        .multi-select-panel {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            z-index: 30;
+            display: none;
+            background: #fff;
+            border: 1px solid var(--app-line);
+            border-radius: 8px;
+            box-shadow: 0 18px 45px rgba(22, 32, 51, .14);
+        }
+
+        .multi-select.is-open .multi-select-panel {
+            display: block;
+        }
+
+        .multi-select-search {
+            padding: 10px;
+            border-bottom: 1px solid var(--app-line);
+        }
+
+        .multi-select-options {
+            max-height: 260px;
+            overflow: auto;
+            padding: 6px;
+        }
+
+        .multi-select-option {
+            display: flex;
+            gap: 8px;
+            align-items: flex-start;
+            padding: 7px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .multi-select-option:hover {
+            background: #eef3f9;
+        }
+
+        .multi-select-option input {
+            margin-top: 2px;
+        }
+
+        .multi-select-code {
+            font-weight: 700;
+        }
+
+        .multi-select-meta {
+            color: var(--app-muted);
+            font-size: 12px;
+        }
+
+        .multi-select-empty {
+            padding: 16px 10px;
+            color: var(--app-muted);
+            text-align: center;
         }
 
         .save-search-btn {
@@ -1171,7 +1352,7 @@ if ($is_logged) {
         }
     </style>
 </head>
-<body class="<?php echo $is_logged ? "app-logged" : ""; ?>">
+<body class="<?php echo $is_logged ? "app-logged" : ""; ?>" data-view="<?php echo h($view); ?>">
 <?php if (!$is_logged) { ?>
     <main class="login-shell">
         <section class="login-panel" aria-labelledby="login-title">
@@ -1201,8 +1382,12 @@ if ($is_logged) {
         <div class="container-fluid header-container">
             <div class="header-row">
                 <div>
-                    <h1 class="app-title">Auditor PLCs</h1>
-                    <div class="subtle">Senales activas fuera de logica desde hace mas de 48 horas</div>
+                    <h1 class="app-title"><?php echo h($page_title); ?></h1>
+                    <div class="subtle"><?php echo h($page_subtitle); ?></div>
+                    <div class="nav-tabs-lite" aria-label="Pantallas">
+                        <a class="btn btn-outline-secondary btn-sm <?php echo $view === "activadas" ? "active" : ""; ?>" href="index.php">Activadas 48h</a>
+                        <a class="btn btn-outline-secondary btn-sm <?php echo $view === "entradas" ? "active" : ""; ?>" href="index.php?view=entradas">Entradas por centro</a>
+                    </div>
                 </div>
                 <div class="header-actions">
                     <span class="subtle hide-xs">Usuario: <?php echo h($_SESSION["plcs_auditor_usuario"]); ?></span>
@@ -1222,9 +1407,9 @@ if ($is_logged) {
         <div class="row mb-3">
             <div class="col-xs-12 col-sm-6 col-lg-3 metric-col">
                 <div class="metric-card">
-                    <div class="metric-label">Senales detectadas</div>
+                    <div class="metric-label" id="metricSignalsLabel"><?php echo $view === "entradas" ? "Entradas encontradas" : "Senales detectadas"; ?></div>
                     <div class="metric-value" id="metricSignals"><?php echo h($total); ?></div>
-                    <div class="subtle">Activas y con centro activo</div>
+                    <div class="subtle"><?php echo $view === "entradas" ? "Del centro seleccionado" : "Activas y con centro activo"; ?></div>
                 </div>
             </div>
             <div class="col-xs-12 col-sm-6 col-lg-3 metric-col">
@@ -1236,9 +1421,9 @@ if ($is_logged) {
             </div>
             <div class="col-xs-12 col-sm-6 col-lg-3 metric-col">
                 <div class="metric-card">
-                    <div class="metric-label">Con incidencia</div>
-                    <div class="metric-value" id="metricIncidents"><?php echo h($incidencias); ?></div>
-                    <div class="subtle">Registros con NINC informado</div>
+                    <div class="metric-label" id="metricIncidentsLabel"><?php echo $view === "entradas" ? "Entradas activadas" : "Con incidencia"; ?></div>
+                    <div class="metric-value" id="metricIncidents"><?php echo h($view === "entradas" ? $activadas : $incidencias); ?></div>
+                    <div class="subtle"><?php echo $view === "entradas" ? "Segun logica y estado actual" : "Registros con NINC informado"; ?></div>
                 </div>
             </div>
             <div class="col-xs-12 col-sm-6 col-lg-3 metric-col">
@@ -1251,6 +1436,42 @@ if ($is_logged) {
         </div>
 
         <section class="toolbar mb-3" aria-label="Filtros">
+            <?php if ($view === "entradas") { ?>
+                <form class="filter-row center-filter-row" method="get" action="index.php">
+                    <input type="hidden" name="view" value="entradas">
+                    <div class="filter-search">
+                        <label for="centerSearch" class="form-label">Centros</label>
+                        <div class="multi-select" id="centerMultiSelect">
+                            <button type="button" class="multi-select-toggle" id="centerMultiSelectToggle">Seleccionar centros</button>
+                            <div class="multi-select-panel" id="centerMultiSelectPanel">
+                                <div class="multi-select-search">
+                                    <input type="search" class="form-control" id="centerSearch" placeholder="Buscar por codigo, cliente o cadena" autocomplete="off">
+                                </div>
+                                <div class="multi-select-options" id="centerOptions">
+                                    <?php foreach ($centros_disponibles as $centro_opcion) {
+                                        $centro_codigo = (string)$centro_opcion["centro"];
+                                        $centro_checked = in_array($centro_codigo, $centros_filtro) ? " checked" : "";
+                                        $centro_label = $centro_codigo . " " . $centro_opcion["cliente"] . " " . $centro_opcion["cadena"];
+                                    ?>
+                                        <label class="multi-select-option" data-search="<?php echo h(strtolower($centro_label)); ?>">
+                                            <input type="checkbox" name="centro[]" value="<?php echo h($centro_codigo); ?>"<?php echo $centro_checked; ?>>
+                                            <span>
+                                                <span class="multi-select-code"><?php echo h($centro_codigo); ?></span>
+                                                <span class="multi-select-meta"><?php echo h($centro_opcion["cliente"]); ?> - <?php echo h($centro_opcion["cadena"]); ?></span>
+                                            </span>
+                                        </label>
+                                    <?php } ?>
+                                    <div class="multi-select-empty d-none" id="centerOptionsEmpty">Sin centros que coincidan.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="filter-actions">
+                        <button type="submit" class="btn btn-primary">Consultar</button>
+                        <a class="btn btn-outline-secondary" href="index.php?view=entradas">Limpiar centro</a>
+                    </div>
+                </form>
+            <?php } ?>
             <div class="filter-row">
                 <div class="filter-search">
                     <label for="tableSearch" class="form-label">Buscar</label>
@@ -1275,6 +1496,9 @@ if ($is_logged) {
                         <option value="center_sensor">Centro / sensor</option>
                         <option value="client_center_sensor">Cliente / centro / sensor</option>
                         <option value="time_active">Tiempo activado</option>
+                        <?php if ($view === "entradas") { ?>
+                            <option value="state_active">Activadas primero</option>
+                        <?php } ?>
                     </select>
                 </div>
                 <div class="filter-actions">
@@ -1297,6 +1521,10 @@ if ($is_logged) {
                         <th>Logica</th>
                         <th>Estado</th>
                         <th>Descripcion</th>
+                        <?php if ($view === "entradas") { ?>
+                            <th>PLC activo</th>
+                            <th>Activada</th>
+                        <?php } ?>
                         <th>NINC</th>
                         <th>Modificacion</th>
                         <th>Tiempo activado</th>
@@ -1308,6 +1536,7 @@ if ($is_logged) {
                             data-center="<?php echo h($plc["centro"]); ?>"
                             data-client="<?php echo h($plc["cliente"]); ?>"
                             data-sensor="<?php echo h($plc["sensor"]); ?>"
+                            data-is-active="<?php echo intval($plc["esta_activado"]); ?>"
                             data-has-incident="<?php echo intval($plc["ninc"]) > 0 ? "1" : "0"; ?>">
                             <td><?php echo h($plc["id"]); ?></td>
                             <td class="center-cell"
@@ -1322,6 +1551,14 @@ if ($is_logged) {
                             <td><?php echo h($plc["logica"]); ?></td>
                             <td><span class="state-badge"><?php echo h($plc["estado"]); ?></span></td>
                             <td class="description-cell"><?php echo h($plc["descripcion"]); ?></td>
+                            <?php if ($view === "entradas") { ?>
+                                <td><?php echo intval($plc["activo"]) ? "Si" : "No"; ?></td>
+                                <td>
+                                    <span class="<?php echo intval($plc["esta_activado"]) ? "status-open" : "status-closed"; ?>">
+                                        <?php echo intval($plc["esta_activado"]) ? "Si" : "No"; ?>
+                                    </span>
+                                </td>
+                            <?php } ?>
                             <td>
                                 <?php if (intval($plc["ninc"]) > 0) { ?>
                                     <span class="incidence-cell"
@@ -1337,7 +1574,7 @@ if ($is_logged) {
                 </table>
             </div>
             <div id="emptyState" class="empty-state <?php echo $total ? "d-none" : ""; ?>">
-                No hay senales que coincidan con los criterios actuales.
+                <?php echo $view === "entradas" && !$has_center_filter ? "Selecciona uno o varios centros para consultar sus entradas PLC." : "No hay senales que coincidan con los criterios actuales."; ?>
             </div>
         </section>
     </main>
@@ -1629,19 +1866,74 @@ if ($is_logged) {
         var $historyChart = $("#historyChart");
         var $historyChartTooltip = $("#historyChartTooltip");
         var currentHistoryData = null;
+        var currentView = $("body").data("view") || "activadas";
         var totalMetrics = calculateTableMetrics($rows);
         var savedSearchesKey = "plcsAuditorSavedSearches";
-        var filterStateKey = "plcsAuditorFilterState";
+        var filterStateKey = "plcsAuditorFilterState_" + currentView;
         var pendingDeleteSearch = "";
 
         function escapeHtml(value) {
             return $("<div>").text(value === null || typeof value === "undefined" ? "" : value).html();
         }
 
+        function updateCenterMultiSelectText() {
+            var selected = $("#centerOptions input[type=\"checkbox\"]:checked").map(function () {
+                return $(this).val();
+            }).get();
+            var text = "Seleccionar centros";
+
+            if (selected.length === 1) {
+                text = selected[0];
+            } else if (selected.length > 1) {
+                text = selected.length + " centros seleccionados: " + selected.slice(0, 4).join(", ");
+                if (selected.length > 4) {
+                    text += "...";
+                }
+            }
+
+            $("#centerMultiSelectToggle").text(text);
+        }
+
+        function filterCenterOptions() {
+            var term = $.trim($("#centerSearch").val()).toLowerCase();
+            var visible = 0;
+
+            $("#centerOptions .multi-select-option").each(function () {
+                var $option = $(this);
+                var matches = !term || String($option.data("search") || "").indexOf(term) !== -1;
+
+                $option.toggle(matches);
+                if (matches) {
+                    visible++;
+                }
+            });
+
+            $("#centerOptionsEmpty").toggleClass("d-none", visible > 0);
+        }
+
+        $("#centerMultiSelectToggle").on("click", function () {
+            $("#centerMultiSelect").toggleClass("is-open");
+            if ($("#centerMultiSelect").hasClass("is-open")) {
+                $("#centerSearch").focus();
+            }
+        });
+
+        $("#centerSearch").on("input", filterCenterOptions);
+        $("#centerOptions").on("change", "input[type=\"checkbox\"]", updateCenterMultiSelectText);
+        $("#centerMultiSelect").on("click", function (event) {
+            event.stopPropagation();
+        });
+        $(document).on("click", function () {
+            $("#centerMultiSelect").removeClass("is-open");
+        });
+        updateCenterMultiSelectText();
+        filterCenterOptions();
+
         function calculateTableMetrics($items) {
             var centers = {};
             var signals = 0;
             var incidents = 0;
+            var activeEntries = 0;
             var maxDays = 0;
 
             $items.each(function () {
@@ -1659,6 +1951,10 @@ if ($is_logged) {
                     incidents++;
                 }
 
+                if (parseInt($row.data("is-active"), 10) === 1) {
+                    activeEntries++;
+                }
+
                 if (days > maxDays) {
                     maxDays = days;
                 }
@@ -1668,6 +1964,7 @@ if ($is_logged) {
                 signals: signals,
                 centers: Object.keys(centers).length,
                 incidents: incidents,
+                activeEntries: activeEntries,
                 maxDays: maxDays
             };
         }
@@ -1688,14 +1985,17 @@ if ($is_logged) {
             if (!isFiltered) {
                 $("#metricSignals").html(metricSingleHtml(totalMetrics.signals));
                 $("#metricCenters").html(metricSingleHtml(totalMetrics.centers));
-                $("#metricIncidents").html(metricSingleHtml(totalMetrics.incidents));
+                $("#metricIncidents").html(metricSingleHtml(currentView === "entradas" ? totalMetrics.activeEntries : totalMetrics.incidents));
                 $("#metricMaxDays").html(metricSingleHtml(totalMetrics.maxDays, " d"));
                 return;
             }
 
             $("#metricSignals").html(metricHtml(currentMetrics.signals, totalMetrics.signals));
             $("#metricCenters").html(metricHtml(currentMetrics.centers, totalMetrics.centers));
-            $("#metricIncidents").html(metricHtml(currentMetrics.incidents, totalMetrics.incidents));
+            $("#metricIncidents").html(metricHtml(
+                currentView === "entradas" ? currentMetrics.activeEntries : currentMetrics.incidents,
+                currentView === "entradas" ? totalMetrics.activeEntries : totalMetrics.incidents
+            ));
             $("#metricMaxDays").html(metricHtml(currentMetrics.maxDays, totalMetrics.maxDays, " d"));
         }
 
@@ -1865,6 +2165,12 @@ if ($is_logged) {
 
                 if (mode === "time_active") {
                     return (parseInt($b.data("days"), 10) || 0) - (parseInt($a.data("days"), 10) || 0)
+                        || compareText($a.data("center"), $b.data("center"))
+                        || compareText($a.data("sensor"), $b.data("sensor"));
+                }
+
+                if (mode === "state_active") {
+                    return (parseInt($b.data("is-active"), 10) || 0) - (parseInt($a.data("is-active"), 10) || 0)
                         || compareText($a.data("center"), $b.data("center"))
                         || compareText($a.data("sensor"), $b.data("sensor"));
                 }
